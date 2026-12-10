@@ -1,0 +1,12 @@
+# 本地环境和凭据
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+
+# 本地构建和系统文件
+dist/
+.DS_Store
+Thumbs.db
