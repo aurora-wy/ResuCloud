@@ -1,0 +1,44 @@
+x-s3-credentials: &s3-credentials
+  AWS_ACCESS_KEY_ID: ${RESUCLOUD_S3_ACCESS_KEY:?Run bash scripts/resucloud.sh deploy to generate .env}
+  AWS_SECRET_ACCESS_KEY: ${RESUCLOUD_S3_SECRET_KEY:?Run bash scripts/resucloud.sh deploy to generate .env}
+
+services:
+  storage:
+    image: ${RESUCLOUD_STORAGE_IMAGE:-chrislusf/seaweedfs:4.57}
+    pull_policy: never
+    command: ["mini", "-dir=/data"]
+    environment:
+      <<: *s3-credentials
+      S3_BUCKET: resucloud-site
+    volumes:
+      - storage-data:/data
+
+  gateway:
+    image: ${RESUCLOUD_NGINX_IMAGE:-nginx:latest}
+    pull_policy: never
+    depends_on:
+      - storage
+    ports:
+      - "127.0.0.1:${RESUCLOUD_HTTP_PORT:-18080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # The publishing and verification CLI runs on the private project network.
+  publisher:
+    image: ${RESUCLOUD_CLI_IMAGE:-amazon/aws-cli:2.42.5}
+    pull_policy: never
+    profiles: ["tools"]
+    environment:
+      <<: *s3-credentials
+      AWS_CONFIG_FILE: /etc/resucloud/aws-cli.conf
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_MAX_ATTEMPTS: "1"
+      AWS_PAGER: ""
+      NO_PROXY: storage
+    volumes:
+      - ../src:/site:ro
+      - ./aws-cli.conf:/etc/resucloud/aws-cli.conf:ro
+
+volumes:
+  storage-data:

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="ResuCloud 课程项目的静态简历示例。">
+    <title>林知远｜简历</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/">ResuCloud</a>
+        <nav aria-label="简历导航">
+            <a href="#projects">项目经历</a>
+            <a href="#education">教育背景</a>
+            <a href="#skills">技术能力</a>
+        </nav>
+    </header>
+
+    <main class="page">
+        <section class="intro" aria-labelledby="name">
+            <div>
+                <p class="eyebrow">计算机科学 · 云计算方向</p>
+                <h1 id="name">林知远</h1>
+                <p class="summary">关注从开发到部署的完整过程，喜欢用可复现的实验说明技术选择。</p>
+            </div>
+            <aside class="intro-note" aria-label="简历说明">
+                <strong>课程展示用示例简历</strong>
+                <p>个人信息为示例。此页面展示 ResuCloud 的静态简历交付形式。</p>
+            </aside>
+        </section>
+
+        <section id="projects" class="section" aria-labelledby="projects-title">
+            <h2 id="projects-title">项目经历</h2>
+            <article class="project">
+                <div class="project-heading">
+                    <h3>ResuCloud</h3>
+                    <p>云计算与虚拟化技术课程设计</p>
+                </div>
+                <p>搭建由对象存储和缓存代理组成的静态简历服务，在实验室集群完成校内演示。</p>
+                <ul>
+                    <li>通过 S3 兼容接口发布简历和静态资源。</li>
+                    <li>使用 Nginx 回源和缓存，按 HTTP 响应头检查缓存命中。</li>
+                    <li>使用 Docker Compose 管理部署、数据持久化和清理。</li>
+                </ul>
+            </article>
+        </section>
+
+        <section id="education" class="section" aria-labelledby="education-title">
+            <h2 id="education-title">教育背景</h2>
+            <p class="detail"><strong>计算机科学与技术</strong><span>本科</span></p>
+            <p>关注操作系统、计算机网络和云计算，参与 Linux 及容器化课程实验。</p>
+        </section>
+
+        <section id="skills" class="section" aria-labelledby="skills-title">
+            <h2 id="skills-title">技术能力</h2>
+            <ul class="skills" aria-label="技术能力列表">
+                <li>Linux</li>
+                <li>Docker Compose</li>
+                <li>S3 兼容存储</li>
+                <li>Nginx</li>
+                <li>Git</li>
+            </ul>
+        </section>
+    </main>
+</body>
+</html>
