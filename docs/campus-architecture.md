@@ -6,11 +6,11 @@
 
 ```text
 发布  src/ → 临时 AWS CLI 容器 → SeaweedFS S3 接口 → resucloud-site 桶
-访问  演示电脑 → SSH 端口转发 → Nginx → SeaweedFS Filer → 同一批对象
+访问  演示电脑 → SSH 端口转发 → 边缘 A 或边缘 B（各自的 Nginx 缓存）→ SeaweedFS Filer → 同一批对象
 ```
 
 - **存储**　SeaweedFS 的 `weed mini` 单节点模式自动初始化 `resucloud-site` 桶，数据写入项目的 Compose 命名卷。S3 和 Filer 端点留在项目网络里。临时 AWS CLI 容器通过 `http://storage:8333` 访问 S3 接口，使用项目自己的本地凭据和 [path-style 寻址配置](../infra/aws-cli.conf)。 [SeaweedFS 单节点用法](https://github.com/seaweedfs/seaweedfs/wiki/Quick-Start-with-weed-mini) · [AWS CLI 的 S3 配置](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html)
-- **回源与缓存**　Nginx 将 `/` 映射到 `index.html`，其余静态请求读 `http://storage:8888/buckets/resucloud-site/` 下的文件。网关只允许 GET 和 HEAD，HTTP 200 响应缓存 30 秒，通过 `X-Cache-Status` 显示结果。发布时重建网关并清除旧缓存，存储卷继续保留。 [SeaweedFS 的桶路径](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API#how-it-works) · [Nginx 代理缓存](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+- **回源与缓存**　两个 Nginx 边缘加载同一份配置，缓存目录互不共享。`/` 映射到 `index.html`，其余静态请求读 `http://storage:8888/buckets/resucloud-site/` 下的文件。边缘只允许 GET 和 HEAD。首页的 HTTP 200 缓存 30 秒，样式和图片缓存 10 分钟，并通过 `X-Cache-Status` 显示结果。发布时重建两个边缘并清除旧缓存，存储卷继续保留。这是同一台机器上的两个边缘缓存，用来说明回源和分缓存，不是地理上分布的 CDN 节点。 [SeaweedFS 的桶路径](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API#how-it-works) · [Nginx 代理缓存](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
 - **选型依据**　SeaweedFS 有上游发布的单节点容器，保留 MinIO 作为已有镜像且实测成功时的备选。改用 MinIO 时，需要重新配置并验证 Nginx 的只读回源路径。MinIO 社区仓库已归档，其当前社区版发布说明要求从源码构建容器。 [SeaweedFS 官方镜像说明](https://github.com/seaweedfs/seaweedfs/blob/master/docker/README.md) · [MinIO 发布记录](https://github.com/minio/minio/releases)
 
 ## 镜像获取和传输
@@ -23,7 +23,7 @@
 
 ## 演示入口
 
-`deep3` 当前实例使用 `RESUCLOUD_HTTP_PORT=18081`，地址为 `127.0.0.1:18081`。从演示电脑沿用能登录的 SSH 连接转发端口，再在浏览器访问本机同一端口。如果 SSH 策略限制转发，改在已获准访问的校内演示主机部署并提前实测。 [Docker 端口绑定](https://docs.docker.com/engine/network/port-publishing/) · [OpenSSH 本地转发](https://man.openbsd.org/ssh#L)
+`deep3` 当前实例使用 `RESUCLOUD_HTTP_PORT=18081`。边缘 A 是 `127.0.0.1:18081`，边缘 B 是下一个端口 `127.0.0.1:18082`。从演示电脑沿用能登录的 SSH 连接转发这两个端口，再在浏览器分别访问。如果 SSH 策略限制转发，改在已获准访问的校内演示主机部署并提前实测。 [Docker 端口绑定](https://docs.docker.com/engine/network/port-publishing/) · [OpenSSH 本地转发](https://man.openbsd.org/ssh#L)
 
 可在演示电脑上通过 `curl --noproxy '*' --resolve resume.test:18081:127.0.0.1 http://resume.test:18081/` 展示自定义主机名访问。Windows PowerShell 可把 `curl` 换成 `curl.exe`。这个映射只对该条请求生效。如果助教要求展示 DNS 查询，再加实验用 CoreDNS 并留存查询结果。 [测试保留域名](https://www.rfc-editor.org/rfc/rfc2606.html) · [CoreDNS hosts 插件](https://coredns.io/plugins/hosts/)
 

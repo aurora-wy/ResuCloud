@@ -1,6 +1,6 @@
 # ResuCloud 校内部署手册
 
-当前演示实例运行在 `deep3`，项目名为 `resucloud-1025`，网页端口是 `18081`。首轮部署、四项自动验收和浏览器访问均已通过。独立复现使用单独的项目和端口 `18082`。
+当前演示实例运行在 `deep3`，项目名为 `resucloud-1025`，边缘 A 的端口是 `18081`。边缘 B 使用下一个端口。首轮部署、自动验收和浏览器访问均已通过。独立复现使用单独的项目，边缘 A 用 `18082`，边缘 B 用 `18083`。
 
 ## 1. 在集群准备代码和运行环境
 
@@ -71,23 +71,26 @@ bash scripts/resucloud.sh verify
 
 `deploy` 自动生成本地 S3 凭据、检查镜像、启动对象存储并等待桶就绪、验证 Nginx 配置、上传 `src/` 的静态文件、启动网关并等到 HTTP 可访问。`.env` 保存在当前仓库目录，首次生成时权限为 `0600`，由 Git 忽略。S3 接口留在 Compose 网络内。
 
-成功时，`deploy` 打印 `Deployed ... at http://127.0.0.1:18081/`，`verify` 输出四行 `PASS`。四项分别验证首页下载和源文件一致、未签名请求被拒绝、网关回源且两次请求产生 `MISS` 和 `HIT`、CSS 和缺失对象的 404 正常。`&&` 表示部署成功后才运行验收。
+成功时，`deploy` 打印边缘 A `http://127.0.0.1:18081/` 和边缘 B `http://127.0.0.1:18082/`，`verify` 输出五行 `PASS`。五项分别验证首页下载和源文件一致、未签名请求被拒绝、边缘 A 的 `MISS` 后 `HIT`、边缘 B 使用独立缓存再次 `MISS` 后 `HIT`、两个边缘的 CSS 和缺失对象 404。`&&` 表示部署成功后才运行验收。
 
 ## 4. 在演示电脑打开网页
 
-先在 `deep3` 确认网关返回 HTTP 200。
+先在 `deep3` 确认两个边缘都返回 HTTP 200。
 
 ```bash
 curl --noproxy '*' -fsSI http://127.0.0.1:18081/
+curl --noproxy '*' -fsSI http://127.0.0.1:18082/
 ```
 
 在演示电脑另开一个终端，用现有 SSH 地址和必要的跳板参数连接 `deep3`。把命令里的登录目标改成平时使用的地址。
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18081 你的SSH登录目标
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:18081:127.0.0.1:18081 \
+  -L 127.0.0.1:18082:127.0.0.1:18082 你的SSH登录目标
 ```
 
-保持转发窗口开启，再用浏览器打开演示电脑的 `http://127.0.0.1:18081/`。在校外时，校园 VPN 提供连入集群的网络路径，SSH 再把浏览器的本地端口接到 `deep3`。如果演示电脑的 `18081` 已占用，把 `-L` 最前面的本地端口改为 `28081`，浏览器也访问 `28081`，集群侧仍用 `18081`。
+保持转发窗口开启，再用浏览器打开演示电脑的 `http://127.0.0.1:18081/` 和 `http://127.0.0.1:18082/`。在校外时，校园 VPN 提供连入集群的网络路径，SSH 再把浏览器的本地端口接到 `deep3`。如果演示电脑的端口已占用，把 `-L` 最前面的本地端口改成空闲端口，浏览器访问改后的端口，集群侧仍用 `deploy` 输出的端口。
 
 ## 5. 更新网页
 
@@ -100,6 +103,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18081 你的SSH�
 ```bash
 export RESUCLOUD_PROJECT_NAME="resucloud-rehearsal-$(id -u)"
 export RESUCLOUD_HTTP_PORT=18082
+export RESUCLOUD_EDGE_B_PORT=18083
 bash scripts/resucloud.sh deploy &&
 bash scripts/resucloud.sh verify &&
 bash scripts/resucloud.sh status
@@ -110,23 +114,25 @@ bash scripts/resucloud.sh status
 ```bash
 bash scripts/resucloud.sh cleanup &&
 bash scripts/resucloud.sh status &&
-docker compose --project-name "$RESUCLOUD_PROJECT_NAME" --env-file .env -f infra/compose.yaml up -d storage gateway
+docker compose --project-name "$RESUCLOUD_PROJECT_NAME" --env-file .env -f infra/compose.yaml up -d storage gateway edge-b
 ```
 
 ```bash
 curl --noproxy '*' -fsSI http://127.0.0.1:18082/ &&
+curl --noproxy '*' -fsSI http://127.0.0.1:18083/ &&
 bash scripts/resucloud.sh verify
 ```
 
 完整释放用 `cleanup --volumes`，它会删除所选项目的数据卷。以下命令明确指定演练项目。验收目标是该项目的容器、网络和卷均已移除，最后一个 `curl` 显示连接失败。镜像缓存和本地配置可用于下一次部署。
 
 ```bash
-RESUCLOUD_PROJECT_NAME="resucloud-rehearsal-$(id -u)" RESUCLOUD_HTTP_PORT=18082 \
+RESUCLOUD_PROJECT_NAME="resucloud-rehearsal-$(id -u)" RESUCLOUD_HTTP_PORT=18082 RESUCLOUD_EDGE_B_PORT=18083 \
   bash scripts/resucloud.sh cleanup --volumes &&
-RESUCLOUD_PROJECT_NAME="resucloud-rehearsal-$(id -u)" RESUCLOUD_HTTP_PORT=18082 \
+RESUCLOUD_PROJECT_NAME="resucloud-rehearsal-$(id -u)" RESUCLOUD_HTTP_PORT=18082 RESUCLOUD_EDGE_B_PORT=18083 \
   bash scripts/resucloud.sh status
 
 curl --noproxy '*' --max-time 3 -I http://127.0.0.1:18082/
+curl --noproxy '*' --max-time 3 -I http://127.0.0.1:18083/
 ```
 
 留证时保存 Git 提交、环境版本、镜像标签和 ID、四行 `PASS`、浏览器页面、普通清理后的卷、恢复后的验收，以及完整释放前后 `status` 和端口结果。资源清单记录项目名、容器、网络、卷和端口。证据截图只保留测试所需信息。

@@ -1,13 +1,16 @@
+/* Page parameters. Change colors and type here; the rules below reference these variables. */
 :root {
+    /* Stay in light mode so a dark system theme does not invert the resume background. */
     color-scheme: light;
-    --background: #f5f7f4;
-    --ink: #1b2a24;
-    --muted: #43564c;
-    --line: #d0d9d1;
-    --accent: #17553d;
-    --panel: #e7f0e9;
+    --background: #f5f7f4; /* page background */
+    --ink: #1b2a24;        /* body text */
+    --muted: #43564c;      /* secondary text */
+    --line: #d0d9d1;       /* rules and borders */
+    --accent: #17553d;     /* headings, links, and emphasis */
+    --panel: #e7f0e9;      /* side-note background */
+    /* Prefer a Chinese face, then fall back to the system sans-serif. */
     font-family: "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-    line-height: 1.7;
+    line-height: 1.7; /* body line height */
 }
 
 * { box-sizing: border-box; }
@@ -21,12 +24,14 @@ body {
 a { color: var(--accent); }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
+/* Content width: 1.25rem inset on each side, capped at 64rem, centered on the page. */
 .site-header,
 .page {
     width: min(100% - 2.5rem, 64rem);
     margin-inline: auto;
 }
 
+/* Header: brand and navigation at opposite ends. The 1rem gap is the wrapped row gap; 2rem is the inline gap. */
 .site-header {
     display: flex;
     align-items: baseline;
@@ -56,11 +61,13 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 .page { padding-bottom: 4rem; }
 
+/* Desktop: two columns, name on the left and the note on the right. The note is between 12rem and 17rem. */
 .intro {
     display: grid;
     grid-template-columns: 1fr minmax(12rem, 17rem);
     align-items: end;
     gap: 2rem 4rem;
+    /* Vertical padding scales with the viewport: 2.5rem / 2rem at the small end, 5.5rem / 3.5rem at the large end. */
     padding-block: clamp(2.5rem, 8vw, 5.5rem) clamp(2rem, 5vw, 3.5rem);
 }
 
@@ -74,6 +81,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 h1, h2, h3, p { margin: 0; }
 
+/* The name scales from 3rem to 6rem with the viewport, so a narrow screen does not overflow one line. */
 h1 {
     font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
     font-size: clamp(3rem, 9vw, 6rem);
@@ -97,6 +105,7 @@ h1 {
 
 .intro-note p { margin-top: 0.3rem; color: var(--muted); }
 
+/* Section columns: a 10rem title and the body. minmax(0, 1fr) keeps a long word from widening the column. */
 .section {
     display: grid;
     grid-template-columns: 10rem minmax(0, 1fr);
@@ -130,6 +139,7 @@ h3 { font-size: 1.2rem; }
     padding: 0;
 }
 
+/* Skill-tag padding: 0.2rem vertical, 0.65rem horizontal. */
 .skills li {
     padding: 0.2rem 0.65rem;
     border: 1px solid var(--line);
@@ -137,6 +147,7 @@ h3 { font-size: 1.2rem; }
     font-size: 0.89rem;
 }
 
+/* Below 42rem, stack to one column and put each heading above its content for a phone-width demo. */
 @media (max-width: 42rem) {
     .site-header { flex-wrap: wrap; }
     .intro, .section { grid-template-columns: 1fr; }

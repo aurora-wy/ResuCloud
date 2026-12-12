@@ -26,21 +26,23 @@ ResuCloud 是云计算与虚拟化技术课程设计第 1 题「在云中托管�
    bash scripts/resucloud.sh status
    ```
 
-   `deploy` 输出实际网页地址。`verify` 检查认证下载、未签名请求被拒绝、页面与 S3 内容一致、缓存从 `MISS` 到 `HIT`、CSS 和 404。`status` 列出当前项目的容器、网络和卷。
+   `deploy` 输出两个边缘地址。边缘 A 使用 `RESUCLOUD_HTTP_PORT`，边缘 B 默认使用下一个端口。两个 Nginx 各自缓存，并回源到同一个 SeaweedFS。`verify` 检查认证下载、未签名请求被拒绝、两个边缘各自从 `MISS` 到 `HIT`、边缘 B 不会复用边缘 A 的缓存、CSS 和 404。`status` 列出当前项目的容器、网络和卷。
 
-   示例沿用 `deep3` 实测的 `18081`。另选端口时，使用 `deploy` 输出的端口做 SSH 转发。
+   示例沿用 `deep3` 实测的 `18081`，此时边缘 B 是 `18082`。另选端口时，使用 `deploy` 输出的两个端口做 SSH 转发。
 
    如果集群访问不到 Git 仓库，可以从已提交的本地版本用 `git archive --format=zip -o resucloud-source.zip HEAD` 导出源码，再上传解压。
 
-4. 演示时在电脑上用现有 SSH 连接转发端口，再从浏览器打开 [本机演示页](http://127.0.0.1:18081/)。示例使用当前实例的 `18081`，若你部署时用了别的端口，以 `deploy` 的输出为准。下面的 `你的集群登录目标` 替换成你平时使用的 SSH 目标，跳板参数沿用现有配置。保持终端窗口中的转发连接。
+4. 演示时在电脑上用现有 SSH 连接转发两个边缘端口，再从浏览器打开 [边缘 A](http://127.0.0.1:18081/) 和 [边缘 B](http://127.0.0.1:18082/)。示例使用 `18081` 和 `18082`，若你部署时用了别的端口，以 `deploy` 的输出为准。下面的 `你的集群登录目标` 替换成你平时使用的 SSH 目标，跳板参数沿用现有配置。保持终端窗口中的转发连接。
 
    ```bash
-   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18081 你的集群登录目标
+   ssh -N -o ExitOnForwardFailure=yes \
+     -L 127.0.0.1:18081:127.0.0.1:18081 \
+     -L 127.0.0.1:18082:127.0.0.1:18082 你的集群登录目标
    ```
 
 ## 更新与清理
 
-- 更新 `src/` 后重跑 `bash scripts/resucloud.sh deploy`。脚本先上传资源，再更新首页，最后重建网关以清除旧缓存。
+- 更新 `src/` 后重跑 `bash scripts/resucloud.sh deploy`。脚本先上传资源，再更新首页，最后重建两个边缘网关以清除旧缓存。
 - `bash scripts/resucloud.sh cleanup` 停止服务并移除项目网络，数据卷保留。测试项目的完整释放用 `bash scripts/resucloud.sh cleanup --volumes`，该命令会删除该项目的对象数据。
 - 独立复现时配置自己的项目名和端口，避免影响课堂演示实例。具体命令见[独立复现、一键清理和留证](docs/deployment-guide.md#6-独立复现一键清理和留证)。
 

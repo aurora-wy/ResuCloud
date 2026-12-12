@@ -11,13 +11,15 @@ flowchart LR
   Source[静态简历文件] --> Publisher[临时 AWS CLI 容器]
   Publisher -->|S3 上传| Storage[SeaweedFS 对象存储]
   Storage --> Volume[Compose 数据卷]
-  Browser[演示电脑浏览器] -->|SSH 端口转发| Gateway[Nginx 网关和缓存]
-  Gateway -->|缓存未命中时回源| Storage
+  Browser[演示电脑浏览器] -->|SSH 端口转发| EdgeA[边缘 A Nginx 缓存]
+  Browser -->|SSH 端口转发| EdgeB[边缘 B Nginx 缓存]
+  EdgeA -->|缓存未命中时回源| Storage
+  EdgeB -->|缓存未命中时回源| Storage
 ```
 
-- **隔离和网络**　Compose 项目的网络把 S3、Filer 和临时发布容器放在一起。主机发布 Nginx 的回环端口，演示电脑用 SSH 转发访问。
-- **服务生命周期与存储**　Compose 管理单机上的容器启停与网络创建，SeaweedFS 对象保存在命名卷，Nginx 的缓存随网关重建清除。
-- **选题等效**　SeaweedFS 提供对象存储功能，Nginx 演示回源和缓存行为，SSH 转发提供校内演示入口。当前缓存演示覆盖单节点。`resume.test` 的 `curl --resolve` 方案是单次客户端映射，独立的 DNS 查询是否必测仍需确认。
+- **隔离和网络**　Compose 项目的网络把 S3、Filer 和临时发布容器放在一起。两个边缘各自缓存，主机只发布它们的回环端口，演示电脑用 SSH 转发访问。
+- **服务生命周期与存储**　Compose 管理单机上的容器启停与网络创建，SeaweedFS 对象保存在命名卷，每个 Nginx 的缓存随该边缘重建清除。
+- **选题等效**　SeaweedFS 提供对象存储功能，两个 Nginx 演示同一源站前的独立边缘缓存，SSH 转发提供校内演示入口。两个边缘在同一台机器上，用来说明回源和分缓存。`resume.test` 的 `curl --resolve` 方案是单次客户端映射，独立的 DNS 查询是否必测仍需确认。
 
 相关文件见[静态简历](../src/index.html)、[Compose 配置](../infra/compose.yaml)、[Nginx 配置](../infra/nginx.conf)和[部署脚本](../scripts/resucloud.sh)。按命令复现请看[部署手册](deployment-guide.md)。
 

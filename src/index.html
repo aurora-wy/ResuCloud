@@ -1,10 +1,13 @@
 <!doctype html>
+<!-- Homepage object in the resucloud-site bucket. An edge rewrites / to this object. -->
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
+    <!-- width=device-width lays the page out at the device width and matches the 42rem breakpoint. -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="ResuCloud 课程项目的静态简历示例。">
     <title>林知远｜简历</title>
+    <!-- The stylesheet is a separate bucket object. Edges cache it as a static asset for 10 minutes. -->
     <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -30,6 +33,7 @@
             </aside>
         </section>
 
+        <!-- The id is both the in-page anchor and the style hook. The nav link #projects points here. -->
         <section id="projects" class="section" aria-labelledby="projects-title">
             <h2 id="projects-title">项目经历</h2>
             <article class="project">
@@ -46,12 +50,14 @@
             </article>
         </section>
 
+        <!-- aria-labelledby names this section from its heading for assistive technology. -->
         <section id="education" class="section" aria-labelledby="education-title">
             <h2 id="education-title">教育背景</h2>
             <p class="detail"><strong>计算机科学与技术</strong><span>本科</span></p>
             <p>关注操作系统、计算机网络和云计算，参与 Linux 及容器化课程实验。</p>
         </section>
 
+        <!-- The stylesheet lays these tags out as a wrapping row, not the default bulleted list. -->
         <section id="skills" class="section" aria-labelledby="skills-title">
             <h2 id="skills-title">技术能力</h2>
             <ul class="skills" aria-label="技术能力列表">
