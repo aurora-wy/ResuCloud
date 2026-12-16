@@ -23,6 +23,11 @@ env_file="$root_dir/.env"
 # Fixed bucket name. The Nginx origin path must use the same name.
 bucket=resucloud-site
 bucket_uri="s3://$bucket/"
+# Local CA and the edge certificate it signs. The keys stay on this machine.
+cert_dir="$root_dir/infra/certs"
+ca_file="$cert_dir/ca.crt"
+cert_file="$cert_dir/edge.crt"
+key_file="$cert_dir/edge.key"
 
 # Errors go to stderr. exit 1 plus set -e stops the deploy at the first failure.
 die() {
@@ -113,11 +118,64 @@ assign_ports() {
     export RESUCLOUD_EDGE_B_PORT=$edge_b
 }
 
-# $1 is the Compose service: gateway for edge A, edge-b for edge B. 80 is the port inside the container.
+# Create a local CA and one edge certificate. A later deploy keeps them.
+ensure_tls() {
+    [[ -s "$ca_file" && -s "$cert_file" && -s "$key_file" ]] && return 0
+    command -v openssl >/dev/null 2>&1 || die 'openssl is required to create the edge certificate.'
+    mkdir -p "$cert_dir"
+    local ca_cnf server_cnf csr
+    ca_cnf=$(mktemp)
+    server_cnf=$(mktemp)
+    csr=$(mktemp)
+    cat > "$ca_cnf" <<'EOF'
+[req]
+distinguished_name = dn
+x509_extensions = v3_ca
+prompt = no
+[dn]
+CN = ResuCloud edge CA
+[v3_ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+EOF
+    cat > "$server_cnf" <<'EOF'
+[req]
+distinguished_name = dn
+prompt = no
+[dn]
+CN = 127.0.0.1
+[v3]
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = IP:127.0.0.1,DNS:localhost,DNS:resume.test
+EOF
+    # umask 077 keeps private keys owner-only. curl trusts ca.crt, not the leaf.
+    (umask 077
+        openssl req -x509 -nodes -newkey rsa:2048 -sha256 -days 825 \
+            -keyout "$cert_dir/ca.key" -out "$ca_file" \
+            -config "$ca_cnf" -extensions v3_ca \
+        && openssl req -new -nodes -newkey rsa:2048 \
+            -keyout "$key_file" -out "$csr" -config "$server_cnf" \
+        && openssl x509 -req -in "$csr" -CA "$ca_file" -CAkey "$cert_dir/ca.key" \
+            -CAcreateserial -out "$cert_file" -days 825 -sha256 \
+            -extfile "$server_cnf" -extensions v3
+    ) || die "Could not create $cert_file"
+    rm -f "$ca_cnf" "$server_cnf" "$csr"
+    [[ -s "$ca_file" && -s "$cert_file" && -s "$key_file" ]] || die "Could not create $cert_file"
+}
+
+# $1 is the Compose service: gateway for edge A, edge-b for edge B. 443 is the TLS port inside the container.
 edge_url() {
     local endpoint
-    endpoint=$(compose port "$1" 80)
-    printf 'http://%s\n' "$endpoint"
+    endpoint=$(compose port "$1" 443)
+    printf 'https://%s\n' "$endpoint"
+}
+
+# Trust this project's CA. --cacert rejects a certificate signed by anything else.
+edge_curl() {
+    curl --noproxy '*' --cacert "$ca_file" "$@"
 }
 
 # $1 is the edge URL. Wait up to 10 seconds for Nginx to accept connections.
@@ -125,13 +183,13 @@ wait_for_gateway() {
     local url=$1 attempt
     for attempt in {1..10}; do
         # --noproxy '*' keeps an ambient HTTP proxy from capturing the loopback address.
-        if curl --noproxy '*' -fsS --max-time 5 "$url/" >/dev/null 2>&1; then
+        if edge_curl -fsS --max-time 5 "$url/" >/dev/null 2>&1; then
             return 0
         fi
         sleep 1
     done
     # After the loop, try once more and leave curl's own error in the output.
-    curl --noproxy '*' -fsS --max-time 5 "$url/" >/dev/null
+    edge_curl -fsS --max-time 5 "$url/" >/dev/null
 }
 
 # Order: storage ready, test the Nginx config, upload assets, upload the homepage, then recreate both edges.
@@ -141,6 +199,7 @@ deploy() {
     # The server version only confirms that the daemon accepts commands.
     docker version --format '{{.Server.Version}}' >/dev/null
     create_env
+    ensure_tls
     check_images
 
     compose up -d storage
@@ -172,7 +231,7 @@ cache_status() {
 
 # $1 URL, $2 body path, $3 header path, $4 timing path. -w writes only the total seconds to stdout.
 timed_get() {
-    curl --noproxy '*' -fsS --max-time 10 \
+    edge_curl -fsS --max-time 10 \
         -D "$3" -o "$2" -w '%{time_total}' "$1" > "$4"
 }
 
@@ -185,6 +244,7 @@ seconds() {
 # The five checks are: object matches source, unsigned access is denied, edge A is MISS then HIT,
 # edge B has its own MISS then HIT, and both edges serve the stylesheet and a 404.
 verify() (
+    [[ -s "$ca_file" && -s "$cert_file" ]] || die "Edge certificate is missing. Run deploy first."
     local url_a url_b probe scratch status auth_error
     local a_miss a_hit b_miss b_hit
     # gateway is edge A and edge-b is edge B. The port is the one the container actually published.
@@ -237,6 +297,13 @@ verify() (
     # Homepage Cache-Control is no-cache, so the browser does not keep a copy. The HIT is at the edge.
     grep -iq '^cache-control:[[:space:]]*no-cache' "$scratch/a1.headers" \
         || die 'The homepage is cacheable by the browser.'
+    # These headers are added by the edge and are not part of the cached object.
+    grep -iq '^x-content-type-options:[[:space:]]*nosniff' "$scratch/a1.headers" \
+        || die 'The edge did not send X-Content-Type-Options.'
+    grep -iq '^x-frame-options:[[:space:]]*DENY' "$scratch/a1.headers" \
+        || die 'The edge did not send X-Frame-Options.'
+    grep -iq '^server:[[:space:]]*nginx/' "$scratch/a1.headers" \
+        && die 'The edge advertised its Nginx version.'
     printf 'PASS  edge-a %s MISS %ss then HIT %ss\n' \
         "$url_a" "$(seconds "$scratch/a1.time")" "$(seconds "$scratch/a2.time")"
     printf 'PASS  edge-b %s has a separate cache: MISS %ss then HIT %ss\n' \
@@ -253,10 +320,10 @@ verify() (
     cmp -s "$scratch/a.css" "$scratch/b.css" || die 'edge-b stylesheet differs from edge-a.'
 
     # An unknown object must not be cached as 200. Both edges fetch it and return 404.
-    status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+    status=$(edge_curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
         "$url_a/not-found-$probe")
     [[ "$status" == 404 ]] || die "edge-a expected 404 for an unknown object, got $status."
-    status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+    status=$(edge_curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
         "$url_b/not-found-$probe")
     [[ "$status" == 404 ]] || die "edge-b expected 404 for an unknown object, got $status."
     printf 'PASS  stylesheet and missing-object response on both edges\n'

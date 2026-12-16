@@ -2,11 +2,11 @@
 
 ## 请求与发布链路
 
-校内交付采用两项常驻服务。SeaweedFS 在 `deep3` 的一个容器内运行 S3 兼容接口和 Filer，Nginx 在另一个容器运行 HTTP 代理与缓存。Docker Compose 管理两项服务、网络和存储卷。
+校内交付采用两项常驻服务。SeaweedFS 在 `deep3` 的一个容器内运行 S3 兼容接口和 Filer，两个 Nginx 边缘对外提供 HTTPS 并缓存。Docker Compose 管理这些服务、网络和存储卷。对象存储只在项目网络内使用 HTTP。
 
 ```text
 发布  src/ → 临时 AWS CLI 容器 → SeaweedFS S3 接口 → resucloud-site 桶
-访问  演示电脑 → SSH 端口转发 → 边缘 A 或边缘 B（各自的 Nginx 缓存）→ SeaweedFS Filer → 同一批对象
+访问  演示电脑 → SSH 端口转发 → 边缘 A 或边缘 B（HTTPS，各自的 Nginx 缓存）→ SeaweedFS Filer → 同一批对象
 ```
 
 - **存储**　SeaweedFS 的 `weed mini` 单节点模式自动初始化 `resucloud-site` 桶，数据写入项目的 Compose 命名卷。S3 和 Filer 端点留在项目网络里。临时 AWS CLI 容器通过 `http://storage:8333` 访问 S3 接口，使用项目自己的本地凭据和 [path-style 寻址配置](../infra/aws-cli.conf)。 [SeaweedFS 单节点用法](https://github.com/seaweedfs/seaweedfs/wiki/Quick-Start-with-weed-mini) · [AWS CLI 的 S3 配置](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html)
